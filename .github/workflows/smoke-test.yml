@@ -1,0 +1,76 @@
+name: Native smoke tests
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build · ${{ matrix.zig }} · ${{ matrix.target.id }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        zig: ['0.15.2', '0.16.0']
+        target:
+          - { id: windows-amd64, goos: windows, goarch: amd64 }
+          - { id: darwin-amd64, goos: darwin, goarch: amd64 }
+          - { id: darwin-arm64, goos: darwin, goarch: arm64 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tests/fixtures/basic/go.mod
+          cache: false
+      - uses: ./
+        id: zig-cgo
+        with:
+          zig-version: ${{ matrix.zig }}
+          goos: ${{ matrix.target.goos }}
+          goarch: ${{ matrix.target.goarch }}
+      - name: Build CGO fixtures
+        shell: bash
+        env:
+          CXX_WRAPPER: ${{ steps.zig-cgo.outputs.cxx }}
+        run: bash tests/integration.sh "$RUNNER_TEMP/cgo-fixtures"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cgo-${{ matrix.zig }}-${{ matrix.target.id }}
+          path: ${{ runner.temp }}/cgo-fixtures/
+          if-no-files-found: error
+          retention-days: 1
+
+  run:
+    name: Run · ${{ matrix.zig }} · ${{ matrix.target.id }}
+    needs: build
+    runs-on: ${{ matrix.target.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        zig: ['0.15.2', '0.16.0']
+        target:
+          - { id: windows-amd64, runner: windows-2025, suffix: .exe }
+          - { id: darwin-amd64, runner: macos-15-intel, suffix: '' }
+          - { id: darwin-arm64, runner: macos-15, suffix: '' }
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cgo-${{ matrix.zig }}-${{ matrix.target.id }}
+          path: cgo-fixtures
+      - name: Run CGO and SQLite fixtures
+        shell: bash
+        working-directory: cgo-fixtures
+        env:
+          SUFFIX: ${{ matrix.target.suffix }}
+        run: |
+          chmod +x "basic${SUFFIX}" "sqlite${SUFFIX}"
+          basic_result=$(./"basic${SUFFIX}")
+          sqlite_result=$(./"sqlite${SUFFIX}" smoke.db)
+          [[ $basic_result == 42 && $sqlite_result == 'SQLite works' ]]
+          test -s smoke.db

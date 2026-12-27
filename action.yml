@@ -1,0 +1,78 @@
+name: Setup Zig CGO
+description: Configure Zig as a C and C++ cross-compiler for Go on Ubuntu x64
+author: mukopikmin
+
+inputs:
+  goos:
+    description: Target operating system
+    required: true
+  goarch:
+    description: Target architecture
+    required: true
+  zig-version:
+    description: Exact Zig release to install
+    required: false
+    default: '0.15.2'
+  install-zig:
+    description: Install Zig automatically. Use Zig from PATH when false.
+    required: false
+    default: 'true'
+  set-env:
+    description: Export the CGO target environment to subsequent job steps
+    required: false
+    default: 'true'
+
+outputs:
+  cc:
+    description: Absolute path to the C compiler wrapper
+    value: ${{ steps.setup.outputs.cc }}
+  cxx:
+    description: Absolute path to the C++ compiler wrapper
+    value: ${{ steps.setup.outputs.cxx }}
+  zig-target:
+    description: Resolved Zig target triple
+    value: ${{ steps.setup.outputs.zig-target }}
+  zig-version:
+    description: Version reported by the selected Zig executable
+    value: ${{ steps.setup.outputs.zig-version }}
+  goos:
+    description: Target GOOS
+    value: ${{ steps.setup.outputs.goos }}
+  goarch:
+    description: Target GOARCH
+    value: ${{ steps.setup.outputs.goarch }}
+  cgo-enabled:
+    description: Target CGO_ENABLED value
+    value: ${{ steps.setup.outputs.cgo-enabled }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        INPUT_GOOS: ${{ inputs.goos }}
+        INPUT_GOARCH: ${{ inputs.goarch }}
+        INPUT_ZIG_VERSION: ${{ inputs.zig-version }}
+        INPUT_INSTALL_ZIG: ${{ inputs.install-zig }}
+        INPUT_SET_ENV: ${{ inputs.set-env }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/setup.sh" validate
+
+    - name: Install Zig
+      id: zig
+      if: inputs.install-zig == 'true'
+      uses: vercel-labs/setup-zig@83c1594f26b86da8a9a8ddd9b5ee5f3af0f96943 # v1.0.2
+      with:
+        version: ${{ inputs.zig-version }}
+
+    - name: Configure cross-compilers
+      id: setup
+      shell: bash
+      env:
+        INPUT_GOOS: ${{ inputs.goos }}
+        INPUT_GOARCH: ${{ inputs.goarch }}
+        INPUT_ZIG_VERSION: ${{ inputs.zig-version }}
+        INPUT_INSTALL_ZIG: ${{ inputs.install-zig }}
+        INPUT_SET_ENV: ${{ inputs.set-env }}
+        INSTALLED_ZIG_PATH: ${{ steps.zig.outputs.zig-path }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/setup.sh"

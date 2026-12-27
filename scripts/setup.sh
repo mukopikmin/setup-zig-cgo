@@ -11,7 +11,10 @@ script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 source "$script_dir/targets.sh"
 # shellcheck source=scripts/rust.sh
 source "$script_dir/rust.sh"
+# shellcheck source=scripts/install.sh
+source "$script_dir/install.sh"
 resolve_target
+install_cargo=false
 install_zig=${INPUT_INSTALL_ZIG:-}
 set_env=${INPUT_SET_ENV:-}
 
@@ -30,15 +33,22 @@ if [[ $language == rust ]]; then
   validate_rust
 fi
 
-# Validate before invoking the installer.
-if [[ ${1:-} == validate ]]; then
-  exit 0
+: "${RUNNER_TEMP:?}" "${GITHUB_OUTPUT:?}"
+[[ $RUNNER_TEMP == /* && $RUNNER_TEMP != *$'\n'* && $RUNNER_TEMP != *$'\r'* ]] ||
+  fail 'RUNNER_TEMP must be an absolute path on one line.'
+
+if [[ $install_zig == false ]]; then
+  zig_path=$(type -P zig) || fail 'install-zig is false, but no Zig executable was found on PATH.'
 fi
 
+wrapper_dir=$(mktemp -d -- "$RUNNER_TEMP/setup-zig-cross.XXXXXXXX")
+if [[ $install_zig == true || $install_cargo == true ]]; then
+  : "${GITHUB_PATH:?}"
+  downloads="$RUNNER_TEMP/setup-zig-cross-downloads"
+  mkdir -p -- "$downloads"
+fi
 if [[ $install_zig == true ]]; then
-  zig_path=${INSTALLED_ZIG_PATH:-}
-else
-  zig_path=$(type -P zig) || fail 'install-zig is false, but no Zig executable was found on PATH.'
+  install_zig_release "$INPUT_ZIG_VERSION"
 fi
 [[ -f $zig_path && -x $zig_path ]] || fail 'The selected Zig executable is missing or is not executable.'
 # Make relative PATH entries independent of the wrapper caller's directory.
@@ -53,10 +63,6 @@ zig_version=$("$zig_path" version) || fail 'Could not run zig version.'
 if [[ $install_zig == true && $zig_version != "$INPUT_ZIG_VERSION" ]]; then
   fail 'The installed Zig version differs from zig-version.'
 fi
-
-: "${RUNNER_TEMP:?}" "${GITHUB_OUTPUT:?}"
-[[ $RUNNER_TEMP == /* && $RUNNER_TEMP != *$'\n'* && $RUNNER_TEMP != *$'\r'* ]] ||
-  fail 'RUNNER_TEMP must be an absolute path on one line.'
 
 # Go splits CC and CXX into arguments. Enclose a path containing spaces or tabs
 # in a kind of quote absent from the path.
@@ -75,7 +81,6 @@ go_compiler_path() {
   esac
 }
 
-wrapper_dir=$(mktemp -d -- "$RUNNER_TEMP/setup-zig-cross.XXXXXXXX")
 cc=$wrapper_dir/cc
 cxx=$wrapper_dir/cxx
 if [[ $set_env == true ]]; then
@@ -105,6 +110,14 @@ case "$language" in
     ;;
   rust) setup_rust ;;
 esac
+
+# Publish tools only after validating both installed versions.
+if [[ $install_zig == true ]]; then
+  printf '%s\n' "${zig_path%/*}" >>"$GITHUB_PATH"
+fi
+if [[ $install_cargo == true ]]; then
+  printf '%s\n' "${cargo_tool%/*}" >>"$GITHUB_PATH"
+fi
 
 printf '%s\n' "target=$target" "zig-target=$zig_target" "zig-version=$zig_version" \
   "cc=$cc" "cxx=$cxx" >>"$GITHUB_OUTPUT"

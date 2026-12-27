@@ -32,7 +32,7 @@ jobs:
       - name: Lint workflows and scripts
         run: |
           actionlint
-          shellcheck -x scripts/setup.sh tests/integration/*.sh tests/unit/*.sh
+          shellcheck -x scripts/setup.sh scripts/check-cargo-release.sh tests/integration/*.sh tests/unit/*.sh
           shfmt -i 2 -ci -d scripts tests
 
   unit:
@@ -49,11 +49,15 @@ jobs:
         with:
           persist-credentials: false
       - name: Run unit tests
-        run: bash tests/unit/setup-test.sh
-      - name: Install Zig for PATH-only test
-        uses: vercel-labs/setup-zig@83c1594f26b86da8a9a8ddd9b5ee5f3af0f96943 # v1.0.2
+        run: |
+          bash tests/unit/setup-test.sh
+          bash tests/unit/install-test.sh
+      - name: Install Zig for PATH-only tests
+        uses: ./
         with:
-          version: '0.15.2'
+          language: c
+          target: linux-x64
+          set-env: 'false'
       - name: Configure Windows without exporting
         id: windows
         uses: ./

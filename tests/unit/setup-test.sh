@@ -135,7 +135,13 @@ INPUT_LANGUAGE=c INPUT_SET_ENV=true bash "$setup"
 printf 'CC=%s\nCXX=%s\n' "$(output cc)" "$(output cxx)" >>"$work_dir/before-c"
 cmp "$GITHUB_ENV" "$work_dir/before-c"
 : >"$GITHUB_OUTPUT"
+export CARGO_ZIGBUILD_ZIG_COMMAND=/bin/false CARGO_ZIGBUILD_ZIG_COMMAND_ARGS=stale
+export CARGO_ZIGBUILD_ZIG_VERSION=0.1.0
+INPUT_LANGUAGE=rust INPUT_INSTALL_CARGO_ZIGBUILD=false bash "$setup"
+cmp "$GITHUB_ENV" "$work_dir/before-c"
+: >"$GITHUB_OUTPUT"
 INPUT_LANGUAGE=rust INPUT_INSTALL_CARGO_ZIGBUILD=false INPUT_SET_ENV=true bash "$setup"
+printf '%s\n' 'CARGO_ZIGBUILD_ZIG_COMMAND=' 'CARGO_ZIGBUILD_ZIG_COMMAND_ARGS=' 'CARGO_ZIGBUILD_ZIG_VERSION=' >>"$work_dir/before-c"
 printf 'CARGO_ZIGBUILD_ZIG_PATH=%s\nCARGO_ZIGBUILD_PYTHON_PATH=/dev/null\n' "$caller_dir/../zig toolchain/zig" >>"$work_dir/before-c"
 cmp "$GITHUB_ENV" "$work_dir/before-c"
 

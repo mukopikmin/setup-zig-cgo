@@ -147,7 +147,9 @@ Select the desired rustup toolchain before setup. The action runs
 Cargo-zigbuild configures the target-specific compiler and linker. This keeps
 host build scripts and procedural macros on the host toolchain. The action
 leaves `CC`, `CXX`, `RUSTFLAGS` and `CARGO_BUILD_TARGET` to the caller in Rust mode.
-With `set-env: 'true'` it sets `CARGO_ZIGBUILD_ZIG_PATH` and points
+With `set-env: 'true'` it clears inherited `CARGO_ZIGBUILD_ZIG_COMMAND`,
+`CARGO_ZIGBUILD_ZIG_COMMAND_ARGS` and `CARGO_ZIGBUILD_ZIG_VERSION` values.
+It sets `CARGO_ZIGBUILD_ZIG_PATH` and points
 `CARGO_ZIGBUILD_PYTHON_PATH` at `/dev/null` so a Python ziglang package cannot
 take precedence over the selected Zig executable.
 
@@ -322,7 +324,8 @@ requires HTTPS access to GitHub Releases and, for Zig, ziglang.org.
   the requested version and host architecture.
 - [Minisign](checksums/minisign.sha256) and cargo-zigbuild archives must
   match SHA-256 values pinned in this repository before extraction.
-- Downloads stay under `RUNNER_TEMP` for the job. Each invocation verifies
+- Downloads stay under `RUNNER_TEMP` for the job. The download cache must be
+  owned by the runner user with mode `0700`. Each invocation verifies
   cached files in a private directory before extraction. If verification
   fails, the next invocation fetches fresh copies. To reuse
   installed binaries directly, use the [PATH options](#using-existing-toolchains).

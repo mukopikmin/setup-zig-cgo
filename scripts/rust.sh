@@ -34,7 +34,12 @@ setup_rust() {
   rustup target add "$rust_target"
   printf '%s\n' "rust-target=$rust_target" "cargo-zigbuild-version=$version" >>"$GITHUB_OUTPUT"
   if [[ $set_env == true ]]; then
-    # cargo-zigbuild probes Python ziglang before the standalone Zig binary.
-    printf '%s\n' "CARGO_ZIGBUILD_ZIG_PATH=$zig_path" 'CARGO_ZIGBUILD_PYTHON_PATH=/dev/null' >>"$GITHUB_ENV"
+    # Discard cached wrapper settings before cargo-zigbuild probes Python or Zig.
+    printf '%s\n' \
+      'CARGO_ZIGBUILD_ZIG_COMMAND=' \
+      'CARGO_ZIGBUILD_ZIG_COMMAND_ARGS=' \
+      'CARGO_ZIGBUILD_ZIG_VERSION=' \
+      "CARGO_ZIGBUILD_ZIG_PATH=$zig_path" \
+      'CARGO_ZIGBUILD_PYTHON_PATH=/dev/null' >>"$GITHUB_ENV"
   fi
 }

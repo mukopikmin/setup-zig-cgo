@@ -26,6 +26,10 @@ jobs:
     env:
       DISTRIBUTION: ${{ inputs.target }}
       ZIG_VERSION: ${{ inputs.zig }}
+      # Rust setup must replace stale wrapper settings before the real build.
+      CARGO_ZIGBUILD_ZIG_COMMAND: /bin/false
+      CARGO_ZIGBUILD_ZIG_COMMAND_ARGS: stale
+      CARGO_ZIGBUILD_ZIG_VERSION: '0.1.0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

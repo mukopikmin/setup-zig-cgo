@@ -1,0 +1,94 @@
+name: Build fixtures
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        required: true
+        type: string
+      zig:
+        required: true
+        type: string
+      upload:
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    env:
+      DISTRIBUTION: ${{ inputs.target }}
+      ZIG_VERSION: ${{ inputs.zig }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tests/fixtures/go/basic/go.mod
+          cache: false
+
+      - uses: ./
+        id: go
+        with:
+          language: go
+          target: ${{ inputs.target }}
+          zig-version: ${{ inputs.zig }}
+          set-env: 'false'
+      - name: Run a host tool after Go setup
+        env:
+          ACTUAL_VERSION: ${{ steps.go.outputs.zig-version }}
+          ACTUAL_TARGET: ${{ steps.go.outputs.target }}
+        run: |
+          [[ $ACTUAL_VERSION == "$ZIG_VERSION" && $ACTUAL_TARGET == "$DISTRIBUTION" ]]
+          host=$(go run tests/fixtures/go/host.go)
+          [[ $host == linux/amd64 ]]
+      - name: Cross-compile Go and SQLite
+        env:
+          GOOS: ${{ steps.go.outputs.goos }}
+          GOARCH: ${{ steps.go.outputs.goarch }}
+          CGO_ENABLED: ${{ steps.go.outputs.cgo-enabled }}
+          CC: ${{ steps.go.outputs.cc }}
+          CXX: ${{ steps.go.outputs.cxx }}
+        run: bash tests/integration/build.sh go "$DISTRIBUTION" "$RUNNER_TEMP/cross-bin"
+
+      - uses: ./
+        if: inputs.target != 'windows-x64'
+        id: rust
+        with:
+          language: rust
+          target: ${{ inputs.target }}
+          install-zig: 'false'
+      - name: Cross-compile Rust and build a native dependency
+        if: inputs.target != 'windows-x64'
+        env:
+          RUST_TARGET: ${{ steps.rust.outputs.rust-target }}
+          CARGO_ZIGBUILD_VERSION: ${{ steps.rust.outputs.cargo-zigbuild-version }}
+        run: |
+          [[ $CARGO_ZIGBUILD_VERSION == 0.25.1 ]]
+          bash tests/integration/build.sh rust "$DISTRIBUTION" "$RUNNER_TEMP/cross-bin"
+
+      - uses: ./
+        with:
+          language: c
+          target: ${{ inputs.target }}
+          install-zig: 'false'
+      - name: Compile and link C and C++17
+        run: bash tests/integration/build.sh c "$DISTRIBUTION" "$RUNNER_TEMP/cross-bin"
+      - name: Run Linux x64 binaries
+        if: inputs.target == 'linux-x64'
+        run: bash tests/integration/run.sh "$RUNNER_TEMP/cross-bin" "$DISTRIBUTION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.upload
+        with:
+          name: fixtures-${{ inputs.zig }}-${{ inputs.target }}
+          path: ${{ runner.temp }}/cross-bin/
+          if-no-files-found: error
+          retention-days: 1

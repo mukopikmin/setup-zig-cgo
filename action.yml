@@ -1,14 +1,20 @@
-name: Setup Zig CGO
-description: Configure Zig as a C and C++ cross-compiler for Go on Ubuntu x64
+name: Setup Zig Cross
+description: Configure Zig cross-compilation for Go, Rust, C and C++ on Ubuntu x64
 author: mukopikmin
 
 inputs:
+  language:
+    description: Toolchain to configure (go, rust or c for C and C++)
+    required: false
+  target:
+    description: Distribution target such as linux-arm64 or windows-x64
+    required: false
   goos:
-    description: Target operating system
-    required: true
+    description: Legacy Go operating system, used together with goarch
+    required: false
   goarch:
-    description: Target architecture
-    required: true
+    description: Legacy Go architecture, used together with goos
+    required: false
   zig-version:
     description: Exact Zig release to install
     required: false
@@ -18,11 +24,28 @@ inputs:
     required: false
     default: 'true'
   set-env:
-    description: Export the CGO target environment to subsequent job steps
+    description: Export the selected toolchain environment to subsequent job steps
+    required: false
+    default: 'true'
+  cargo-zigbuild-version:
+    description: Exact cargo-zigbuild release to install for Rust
+    required: false
+    default: '0.25.1'
+  install-cargo-zigbuild:
+    description: Install cargo-zigbuild for Rust. Use PATH when false.
     required: false
     default: 'true'
 
 outputs:
+  target:
+    description: Resolved distribution target
+    value: ${{ steps.setup.outputs.target }}
+  rust-target:
+    description: Rust target triple in Rust mode
+    value: ${{ steps.setup.outputs.rust-target }}
+  cargo-zigbuild-version:
+    description: Selected cargo-zigbuild version in Rust mode
+    value: ${{ steps.setup.outputs.cargo-zigbuild-version }}
   cc:
     description: Absolute path to the C compiler wrapper
     value: ${{ steps.setup.outputs.cc }}
@@ -51,6 +74,10 @@ runs:
     - name: Validate inputs
       shell: bash
       env:
+        INPUT_LANGUAGE: ${{ inputs.language }}
+        INPUT_TARGET: ${{ inputs.target }}
+        INPUT_INSTALL_CARGO_ZIGBUILD: ${{ inputs.install-cargo-zigbuild }}
+        INPUT_CARGO_ZIGBUILD_VERSION: ${{ inputs.cargo-zigbuild-version }}
         INPUT_GOOS: ${{ inputs.goos }}
         INPUT_GOARCH: ${{ inputs.goarch }}
         INPUT_ZIG_VERSION: ${{ inputs.zig-version }}
@@ -65,10 +92,21 @@ runs:
       with:
         version: ${{ inputs.zig-version }}
 
+    - name: Install cargo-zigbuild
+      if: inputs.language == 'rust' && inputs.install-cargo-zigbuild == 'true'
+      uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
+      with:
+        tool: cargo-zigbuild@${{ inputs.cargo-zigbuild-version }}
+        fallback: none
+
     - name: Configure cross-compilers
       id: setup
       shell: bash
       env:
+        INPUT_LANGUAGE: ${{ inputs.language }}
+        INPUT_TARGET: ${{ inputs.target }}
+        INPUT_INSTALL_CARGO_ZIGBUILD: ${{ inputs.install-cargo-zigbuild }}
+        INPUT_CARGO_ZIGBUILD_VERSION: ${{ inputs.cargo-zigbuild-version }}
         INPUT_GOOS: ${{ inputs.goos }}
         INPUT_GOARCH: ${{ inputs.goarch }}
         INPUT_ZIG_VERSION: ${{ inputs.zig-version }}

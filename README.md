@@ -1,33 +1,29 @@
-# Setup Zig CGO
+# Setup Zig Cross
 
 ## Overview
 
-`mukopikmin/setup-zig-cgo` is a composite GitHub Action for cross-compiling Go
-applications that use CGO. It configures Zig as the C and C++ compiler on a
-GitHub-hosted Ubuntu x64 runner. Use `actions/setup-go` to install Go and run
-your own build commands after this action.
+Cross-compile Go applications with CGO, Rust crates, and C or C++ programs on
+GitHub-hosted Ubuntu x64 runners. Choose a distribution target once per step.
+The action translates it into toolchain-specific triples and configures the
+compilers for your build.
+
+`vercel-labs/setup-zig` installs Zig and adds it to PATH. Setup Zig Cross uses
+that installer, creates C and C++ wrappers and, for Rust, adds the rustup target
+and installs cargo-zigbuild. Your workflow selects Go or Rust and runs the build.
 
 ## Features
 
-- Target Linux with musl, Windows with the GNU ABI, and macOS.
-- Install an exact Zig release or use a Zig executable already on `PATH`.
-- Export the target environment to subsequent job steps or consume it as
-  outputs in individual steps.
-- Use separate compiler wrappers for each invocation, including multiple
-  targets in the same job.
+- Use a specific Zig release or reuse the executable on PATH.
+- Combine host tools and cross-builds with per-step outputs.
+- Share one Zig installation across multiple targets and languages.
 
 ## Quick Start
 
-This workflow builds a Windows x64 executable from the module at the root of
-your repository. Adjust `./cmd/app` to point to the main package.
-Use Go 1.27.3 to match the toolchain used in the verification matrix.
+This workflow builds a Windows x64 executable from `main.c` in your repository.
 
 ```yaml
-name: Build Windows executable
-
-on:
-  push:
-
+name: Build
+on: [push]
 permissions:
   contents: read
 
@@ -38,171 +34,227 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: mukopikmin/setup-zig-cgo@main
         with:
-          go-version-file: go.mod
-      - uses: mukopikmin/setup-zig-cgo@v1
-        with:
-          zig-version: '0.15.2'
-          goos: windows
-          goarch: amd64
-      - run: go build -o app.exe ./cmd/app
+          language: c
+          target: windows-x64
+      - run: '"$CC" main.c -o app.exe'
 ```
 
-Use `go -C tests/fixtures/basic build -o "$RUNNER_TEMP/app.exe" .` to build the
-repository's minimal CGO fixture with the same Windows setup.
-[Minimal CGO fixture](tests/fixtures/basic)
+The examples use the current repository name and its development branch.
+For reproducible builds, replace `main` with a reviewed commit SHA containing
+Setup Zig Cross. The original `v0.1.0` tag provides the Go-only interface.
+
+## Supported Languages
+
+| Language | Prerequisite | Default environment for later steps |
+| --- | --- | --- |
+| `go` | Go on PATH | `GOOS`, `GOARCH`, `CGO_ENABLED=1`, `CC`, `CXX` |
+| `rust` | rustup, Cargo and an active Rust toolchain | Zig selection for cargo-zigbuild. Supply the target to each Cargo command. |
+| `c` | C or C++ sources | `CC`, `CXX` |
 
 ## Supported Targets
 
-| `goos` | `goarch` | Zig target |
-| --- | --- | --- |
-| `linux` | `amd64` | `x86_64-linux-musl` |
-| `linux` | `arm64` | `aarch64-linux-musl` |
-| `windows` | `amd64` | `x86_64-windows-gnu` |
-| `darwin` | `amd64` | `x86_64-macos` |
-| `darwin` | `arm64` | `aarch64-macos` |
+| Target | Zig triple | Go | Rust | C / C++17 |
+| --- | --- | --- | --- | --- |
+| `linux-x64` | `x86_64-linux-musl` | `linux/amd64` | `x86_64-unknown-linux-musl` | Yes |
+| `linux-arm64` | `aarch64-linux-musl` | `linux/arm64` | `aarch64-unknown-linux-musl` | Yes |
+| `windows-x64` | `x86_64-windows-gnu` | `windows/amd64` | Unsupported | Yes |
+| `darwin-x64` | `x86_64-macos` | `darwin/amd64` | `x86_64-apple-darwin` | Yes |
+| `darwin-arm64` | `aarch64-macos` | `darwin/arm64` | `aarch64-apple-darwin` | Yes |
 
-The CI matrix covers these targets with Go 1.27.3 and Zig 0.15.2 and 0.16.0.
-It builds the basic and SQLite fixtures, verifies their
-binary format and Go build metadata, and checks the format and architecture of
-a C++17 object compiled using the C++ wrapper. The Linux x64 job runs both
-binaries, including a SQLite write and read. Use the manual smoke workflow for
-native Windows and macOS execution checks. [CI workflow](.github/workflows/ci.yml) ·
-[Manual smoke workflow](.github/workflows/smoke-test.yml)
+## Compatibility Matrix
+
+| Fixtures | Toolchain | Zig versions | Checks |
+| --- | --- | --- | --- |
+| Go CGO and SQLite | Go 1.27.3, go-sqlite3 v1.14.55 | 0.15.2, 0.16.0 | Host `go run`, cross-link, Go build metadata, static musl on Linux |
+| Rust and Rust with C | Runner Rust toolchain, cargo-zigbuild 0.25.1 | 0.15.2, 0.16.0 | Host `build.rs`, cc crate, cross-link |
+| C and C++17 | Zig cc and c++ | 0.15.2, 0.16.0 | Compile objects and link executables |
+
+CI checks binary formats and architectures on Ubuntu. It runs the Linux x64
+executables, including a SQLite write and read. Linux arm64 gets build checks.
+Run **Native smoke tests** manually for Windows and macOS execution checks.
+[CI](.github/workflows/ci.yml) · [Smoke tests](.github/workflows/smoke-test.yml) · [Fixtures](tests/fixtures)
 
 ## Inputs
 
-| Name | Required | Default | Description |
-| --- | --- | --- | --- |
-| `goos` | Yes | | Target operating system from the table above. |
-| `goarch` | Yes | | Target architecture from the table above. |
-| `zig-version` | No | `0.15.2` | Exact release to install in `major.minor.patch` form. Used when `install-zig` is `true`. |
-| `install-zig` | No | `true` | Install Zig. Set to `'false'` to use Zig from `PATH`. |
-| `set-env` | No | `true` | Export `GOOS`, `GOARCH`, `CGO_ENABLED=1`, `CC`, and `CXX` to subsequent job steps. Set to `'false'` to consume the outputs directly. |
+| Name | Default | Description |
+| --- | --- | --- |
+| `language` | Required | `go`, `rust` or `c` |
+| `target` | Required | A distribution target from the table |
+| `zig-version` | `0.15.2` | Exact Zig release to install |
+| `install-zig` | `true` | Install Zig or use PATH with `'false'` |
+| `set-env` | `true` | Write compiler settings to the job environment |
+| `cargo-zigbuild-version` | `0.25.1` | Exact prebuilt release for Rust |
+| `install-cargo-zigbuild` | `true` | Install cargo-zigbuild for Rust or use PATH with `'false'` |
 
-Use lowercase `'true'` and `'false'` strings for the two switches.
+Use lowercase `'true'` or `'false'` and exact `major.minor.patch` versions.
+Versions apply to automatic installations. Rust options apply only in Rust mode.
+For backward compatibility, specifying just `goos` and `goarch` in place of
+`language` and `target` selects Go mode. For example, `goos: windows` with
+`goarch: amd64` maps to `language: go` with `target: windows-x64`.
 
 ## Outputs
 
-| Name | Description |
-| --- | --- |
-| `cc` | Absolute path to the executable C compiler wrapper. |
-| `cxx` | Absolute path to the executable C++ compiler wrapper. |
-| `zig-target` | Resolved Zig target triple. |
-| `zig-version` | Version reported by the selected Zig executable. |
-| `goos` | Target `GOOS`. |
-| `goarch` | Target `GOARCH`. |
-| `cgo-enabled` | Target `CGO_ENABLED`, always `1`. |
+| Name | Mode | Value |
+| --- | --- | --- |
+| `target` | All | Resolved distribution target |
+| `zig-target` | All | Zig triple used by the wrappers |
+| `zig-version` | All | Actual Zig version |
+| `cc`, `cxx` | All | Absolute executable paths for C and C++ |
+| `goos`, `goarch` | Go | Go target OS and architecture |
+| `cgo-enabled` | Go | `1` |
+| `rust-target` | Rust | Triple for `cargo zigbuild --target` |
+| `cargo-zigbuild-version` | Rust | Actual cargo-zigbuild version |
+
+Language-specific outputs are empty in other modes.
+
+## Go Example
+
+After checkout, select Go and build your main package.
+
+```yaml
+- uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+  with:
+    go-version: '1.27.3'
+- uses: mukopikmin/setup-zig-cgo@main
+  with:
+    language: go
+    target: windows-x64
+    zig-version: '0.15.2'
+- run: go build -o app.exe ./cmd/app
+```
+
+## Rust Example
+
+Select the desired rustup toolchain before setup. The action runs
+`rustup target add` for the active toolchain.
+
+```yaml
+- uses: mukopikmin/setup-zig-cgo@main
+  id: cross
+  with:
+    language: rust
+    target: darwin-arm64
+    zig-version: '0.16.0'
+    cargo-zigbuild-version: '0.25.1'
+- name: Build Rust
+  env:
+    RUST_TARGET: ${{ steps.cross.outputs.rust-target }}
+  run: cargo zigbuild --release --target "$RUST_TARGET"
+```
+
+Cargo-zigbuild configures the target-specific compiler and linker. This keeps
+host build scripts and procedural macros on the host toolchain. The action
+leaves `CC`, `CXX`, `RUSTFLAGS` and `CARGO_BUILD_TARGET` to the caller in Rust mode.
+With `set-env: 'true'` it sets `CARGO_ZIGBUILD_ZIG_PATH` and points
+`CARGO_ZIGBUILD_PYTHON_PATH` at `/dev/null` so a Python ziglang package cannot
+take precedence over the selected Zig executable.
+
+### Windows GNU alternative
+
+Cargo-zigbuild 0.25.1 supports Linux and macOS targets. Rust mode rejects
+`windows-x64` before installation. For Windows GNU, use a separate Ubuntu job
+with MinGW-w64. This example uses the POSIX thread variant.
+[Upstream caveats](https://github.com/rust-cross/cargo-zigbuild/tree/v0.25.1#caveats)
+
+```yaml
+- run: |
+    rustup target add x86_64-pc-windows-gnu
+    sudo apt-get update
+    sudo apt-get install -y gcc-mingw-w64-x86-64-posix
+- name: Build Windows GNU with MinGW-w64
+  env:
+    CC_x86_64_pc_windows_gnu: x86_64-w64-mingw32-gcc-posix
+    CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER: x86_64-w64-mingw32-gcc-posix
+  run: cargo build --release --target x86_64-pc-windows-gnu
+```
+
+## C / C++ Example
+
+Both wrappers preserve argument boundaries and point to the Zig selected
+during setup. Quote each wrapper path in shell commands.
+
+```yaml
+- uses: mukopikmin/setup-zig-cgo@main
+  with:
+    language: c
+    target: linux-arm64
+- run: |
+    "$CC" main.c -o app-c
+    "$CXX" -std=c++17 main.cpp -o app-cpp
+```
 
 ## Matrix Build
 
-This job builds a main package across all supported targets. Linux entries
-explicitly request a static executable. macOS entries use Go's internal linker.
+Each target gets a separate Ubuntu job. This example assumes a C project
+with `main.c` in the repository root.
 
 ```yaml
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { goos: linux, goarch: amd64 }
-          - { goos: linux, goarch: arm64 }
-          - { goos: windows, goarch: amd64 }
-          - { goos: darwin, goarch: amd64 }
-          - { goos: darwin, goarch: arm64 }
+        target: [linux-x64, linux-arm64, windows-x64, darwin-x64, darwin-arm64]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: mukopikmin/setup-zig-cgo@main
         with:
-          go-version-file: go.mod
-      - uses: mukopikmin/setup-zig-cgo@v1
-        with:
-          goos: ${{ matrix.goos }}
-          goarch: ${{ matrix.goarch }}
-      - name: Build
-        shell: bash
-        run: |
-          case "$GOOS" in
-            linux) go build -ldflags="-linkmode=external -extldflags=-static" -o app ./cmd/app ;;
-            windows) go build -o app.exe ./cmd/app ;;
-            darwin) go build -ldflags="-linkmode=internal" -o app ./cmd/app ;;
-          esac
+          language: c
+          target: ${{ matrix.target }}
+      - run: '"$CC" main.c -o app'
 ```
-
-Use the SQLite flags below for macOS if your application uses `go-sqlite3`.
 
 ## SQLite Example
 
-The SQLite fixture uses the SQLite amalgamation bundled with
-`github.com/mattn/go-sqlite3`. Given a new database path, it creates a table,
-inserts a row, and reads the value back. [SQLite fixture](tests/fixtures/sqlite)
-
-For macOS, use Go 1.27.3, select the internal linker, and disable loading external
-SQLite extensions. This combination builds with Zig's bundled macOS stubs and
-headers.
+With Go 1.27.3, build the bundled SQLite amalgamation for macOS using Go's
+internal linker and disable loadable SQLite extensions. Run the following steps
+after checking out this repository and setting up Go. In your project, replace
+`-C tests/fixtures/go/sqlite` with `-C path/to/your/module`.
 
 ```yaml
-- uses: mukopikmin/setup-zig-cgo@v1
+- uses: mukopikmin/setup-zig-cgo@main
   with:
-    goos: darwin
-    goarch: arm64
-- name: Build the SQLite fixture
-  run: >-
-    go -C tests/fixtures/sqlite build -tags=sqlite_omit_load_extension
+    language: go
+    target: darwin-arm64
+- run: >-
+    go -C tests/fixtures/go/sqlite build -tags=sqlite_omit_load_extension
     -ldflags="-linkmode=internal" -o "$RUNNER_TEMP/sqlite" .
 ```
 
-For Windows x64, the fixture uses the Quick Start build command with its own
-package path. For Linux, use the static flags below. Pass the resulting
-executable a fresh database filename on the target OS, for example
-`./sqlite smoke.db`. The fixture prints `SQLite works`.
+On the target machine, pass the fixture a new database path. It creates a table,
+inserts a row, reads it back and prints `SQLite works`.
 
 ## Static Linking
 
-For a standalone Linux binary with compatible dependencies, use Zig's musl
-target and pass static-linking flags to `go build`.
+For a static Go executable, choose `linux-x64` or `linux-arm64` and supply
+linker flags to the build command. The action preserves `GOFLAGS`.
 
 ```sh
 go build -ldflags="-linkmode=external -extldflags=-static" -o app ./cmd/app
 ```
 
-The linker mode and flags are caller choices. A dynamically linked musl binary
-requires a compatible musl loader and any referenced shared libraries on the
-target system.
-
-## Using an Existing Zig Installation
-
-Use `install-zig: 'false'` once Zig is available on `PATH`. The wrappers keep
-using the executable selected by that invocation, even if another Zig is put
-on `PATH` later.
-
-```yaml
-- uses: vercel-labs/setup-zig@83c1594f26b86da8a9a8ddd9b5ee5f3af0f96943 # v1.0.2
-  with:
-    version: '0.16.0'
-- uses: mukopikmin/setup-zig-cgo@v1
-  with:
-    goos: linux
-    goarch: arm64
-    install-zig: 'false'
-```
+Dynamic musl binaries need a compatible loader and shared libraries at runtime.
 
 ## Host and Target Builds
 
-Choose `set-env: 'false'` to run host-side tools with the job's existing
-environment. Set the output values on the target build step.
+Use `set-env: 'false'` to keep compiler settings local to a build step. Each
+call creates independent wrappers in `RUNNER_TEMP`. Installer PATH updates and
+rustup target installation still apply. Earlier job environment settings stay
+in effect, so use this option from the first invocation when mixing languages.
 
 ```yaml
-- uses: mukopikmin/setup-zig-cgo@v1
+- uses: mukopikmin/setup-zig-cgo@main
   id: target
   with:
-    goos: windows
-    goarch: amd64
+    language: go
+    target: windows-x64
     set-env: 'false'
 - run: go run ./cmd/generate
 - name: Build for Windows
@@ -215,38 +267,58 @@ environment. Set the output values on the target build step.
   run: go build -o app.exe ./cmd/app
 ```
 
-The `cc` and `cxx` outputs are raw executable paths. In Bash, invoke a wrapper
-directly as `"$CC_WRAPPER" -c source.c` after passing the output through an
-environment variable. When setting Go's `CC` or `CXX` manually on a runner with
-spaces in the wrapper path, add literal quotes around that path for Go's
-argument parser (for example, `export CC="'$CC_WRAPPER'"` for a path without an
-apostrophe). With `set-env: 'true'`, the action handles this quoting.
+The compiler outputs are raw paths. Go splits compiler commands into arguments.
+For a path containing spaces, include literal quotes when assigning outputs
+manually, for example `export CC="'$CC_WRAPPER'"` for a path without an apostrophe.
+Go mode handles this quoting automatically with `set-env: 'true'`.
+
+## Using Existing Toolchains
+
+With both installers disabled, the action uses the versions on PATH. Check
+the outputs if the project requires particular versions.
+
+```yaml
+- uses: mukopikmin/setup-zig-cgo@main
+  with:
+    language: rust
+    target: linux-x64
+    install-zig: 'false'
+    install-cargo-zigbuild: 'false'
+- run: cargo zigbuild --release --target x86_64-unknown-linux-musl
+```
+
+## macOS SDK
+
+The fixtures build with Zig's bundled headers and stubs on Ubuntu. Rust may
+warn that it could not locate an SDK using `xcrun`. Apple frameworks such as
+CoreFoundation, SDK-specific headers or additional system libraries can require
+a matching SDK or a native macOS build.
+
+Provide your SDK separately and set `SDKROOT` on the build step. For Rust,
+set `MACOSX_DEPLOYMENT_TARGET` explicitly when you need a minimum macOS version.
+The action preserves both variables. Go users select `-ldflags="-linkmode=internal"`
+for the SDK-free examples.
 
 ## Limitations
 
-- The supported host is a GitHub-hosted Ubuntu x64 runner.
-- On macOS, SDK-free builds are limited to dependencies that can compile with
-  Zig's bundled headers and stubs and link with Go's internal linker.
-  Dependencies that use Apple SDK headers, Apple frameworks such as AppKit,
-  or features that require external linking may need a native macOS build
-  with Xcode.
-- With Go 1.26.12, the macOS arm64 `runtime/cgo` depends on CoreFoundation,
-  and the macOS x64 internal linker rejects relocations against dynamic symbols
-  in the SQLite fixture. The SDK-free macOS examples use Go 1.27.3.
-- CGO libraries with additional native dependencies need target-compatible
-  headers and libraries. The compatibility matrix covers the included
-  fixtures. The caller selects build tags and linker flags through
-  `go build` or their existing `GOFLAGS`.
+- The supported host is GitHub-hosted Ubuntu x64. Target libraries, headers,
+  build tags, packaging and runtime testing depend on your application.
+- Go 1.26.12 requires CoreFoundation in `runtime/cgo` on macOS arm64 and its
+  internal linker rejects dynamic symbol relocations in the macOS x64 SQLite
+  fixture. Use Go 1.27.3 to match the tested examples.
+- Automatic cargo-zigbuild installation requires a version present in the
+  pinned installer's prebuilt manifest. Use an existing installation for
+  versions outside that manifest.
 
 ## Security
 
-The action validates the target against an allowlist and uses the runner's
-temporary directory for executable wrappers. It delegates Zig installation
-and archive verification to a commit-pinned `vercel-labs/setup-zig`. Workflow
-dependencies use full commit SHAs, with updates tracked by Dependabot. The
-workflows request read-only repository contents access.
+The action validates target names and installation versions before invoking
+the installers. CI uses read-only repository access. External actions are
+pinned to full commit SHAs and tracked by Dependabot. The Zig installer
+checks archive signatures and checksums. The cargo-zigbuild installer verifies
+checksums and disables fallback installation.
 
 ## License
 
-The project uses the MIT License. Releases use Semantic Versioning with tags
-such as `v1.0.0` and a moving major-version tag such as `v1`. [License](LICENSE)
+[MIT](LICENSE). Releases follow Semantic Versioning with exact tags such as
+`v1.0.0` and a moving major tag such as `v1` for stable releases.

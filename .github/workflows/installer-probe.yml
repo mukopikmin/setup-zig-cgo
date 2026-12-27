@@ -1,0 +1,22 @@
+name: Verify installer alternatives
+
+on:
+  push:
+    branches: [codex/verify-installers]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify Minisign and both Zig releases
+        run: bash tests/probe/zig.sh
+      - name: Rehearse a cargo-zigbuild checksum update
+        if: success() || failure()
+        run: bash tests/probe/cargo.sh

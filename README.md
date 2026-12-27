@@ -7,10 +7,12 @@ GitHub-hosted Ubuntu x64 runners. Choose a distribution target once per step.
 The action translates it into toolchain-specific triples and configures the
 compilers for your build.
 
-`vercel-labs/setup-zig` installs Zig and adds it to PATH. This action
-uses that installer and creates C and C++ wrappers. For Rust, it also adds the
-rustup target and installs cargo-zigbuild. Your workflow selects Go or Rust
-and runs the build.
+Like `vercel-labs/setup-zig`, this action can install Zig and add it to PATH.
+It also creates target-specific C and C++ wrappers. For Rust, it adds the
+rustup target and installs cargo-zigbuild. Your workflow runs the build.
+
+The composite action runs Bash directly, with no nested actions, Node.js
+project, Docker container or administrator privileges.
 
 ## Features
 
@@ -42,8 +44,9 @@ jobs:
       - run: '"$CC" main.c -o app.exe'
 ```
 
-The examples use `v0.2.0`. For reproducible builds, pin the action to the
-full commit SHA after reviewing it.
+The examples use the published `v0.2.0` interface. That tag still uses the
+previous external installers. To use the Bash installers on this branch,
+replace `v0.2.0` with the full commit SHA you reviewed.
 
 ## Supported Languages
 
@@ -303,17 +306,45 @@ for the SDK-free examples.
 - Go 1.26.12 requires CoreFoundation in `runtime/cgo` on macOS arm64 and its
   internal linker rejects dynamic symbol relocations in the macOS x64 SQLite
   fixture. Use Go 1.27.3 to match the tested examples.
-- Automatic cargo-zigbuild installation requires a version present in the
-  pinned installer's prebuilt manifest. Use an existing installation for
-  versions outside that manifest.
+- Automatic cargo-zigbuild installation supports the Linux x64 archives in
+  [the checksum list](checksums/cargo-zigbuild.sha256). For other versions,
+  provide the tool on PATH and set `install-cargo-zigbuild: 'false'`.
 
 ## Security
 
-The action validates target names and installation versions before invoking
-the installers. CI uses read-only repository access. External actions are
-pinned to full commit SHAs and tracked by Dependabot. The Zig installer
-checks archive signatures and checksums. The cargo-zigbuild installer verifies
-checksums and disables fallback installation.
+The action validates inputs before downloading anything. It uses the Ubuntu
+runner's Bash, curl, jq, GNU tar and standard utilities. Automatic installation
+requires HTTPS access to GitHub Releases and, for Zig, ziglang.org.
+
+- The [Zig release index](https://ziglang.org/download/index.json) supplies
+  the archive size and SHA-256. The installer also checks the Minisign
+  signature with Zig's pinned public key and matches the signed filename to
+  the requested version and host architecture.
+- [Minisign](checksums/minisign.sha256) and cargo-zigbuild archives must
+  match SHA-256 values pinned in this repository before extraction.
+- Downloads stay under `RUNNER_TEMP` for the job. Each invocation verifies
+  cached files in a private directory before extraction. If verification
+  fails, the next invocation fetches fresh copies. To reuse
+  installed binaries directly, use the [PATH options](#using-existing-toolchains).
+  You are responsible for verifying tools you provide on PATH.
+
+CI uses read-only repository access. Its external actions are pinned to
+full commit SHAs and tracked by Dependabot.
+
+### Maintaining the checksums
+
+The initial cargo-zigbuild hashes come from the [previous installer's Linux
+x64 manifest](https://github.com/taiki-e/install-action/blob/fa9a24974447b01f323a039fb99616ba813a2037/manifests/cargo-zigbuild.json).
+For a new `.tar.xz` release, run `bash scripts/check-cargo-release.sh 0.25.1`
+with the desired version. The script compares the archive, GitHub asset
+digest, published checksum and any existing pin. It prints a candidate row.
+Since the release metadata shares the distribution channel, independently
+review the release before adding the row in a pull request. Keep existing
+pins unchanged. The third column identifies the archive layout (`gz` or `xz`).
+
+For Minisign updates, verify the upstream Linux archive's signature with a
+trusted verifier and the project's independently obtained public key before
+updating the version and SHA-256 in `checksums/minisign.sha256`.
 
 ## License
 

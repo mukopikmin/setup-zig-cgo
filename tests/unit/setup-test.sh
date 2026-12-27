@@ -32,7 +32,7 @@ export PATH="../zig toolchain:$PATH"
 export INPUT_LANGUAGE=go INPUT_TARGET=''
 export INPUT_INSTALL_CARGO_ZIGBUILD=ignored INPUT_CARGO_ZIGBUILD_VERSION=ignored
 export INPUT_INSTALL_ZIG=false INPUT_SET_ENV=false
-export INPUT_ZIG_VERSION=unused INSTALLED_ZIG_PATH="$work_dir/missing"
+export INPUT_ZIG_VERSION=unused
 printf '%s\n' 'GOOS=host' 'GOFLAGS=-trimpath' 'SDKROOT=/opt/SDK with spaces' \
   'MACOSX_DEPLOYMENT_TARGET=11.0' 'RUSTFLAGS=-Cdebuginfo=1' 'CARGO_BUILD_TARGET=host' >"$GITHUB_ENV"
 cp "$GITHUB_ENV" "$work_dir/original-env"
@@ -145,7 +145,7 @@ expect_failure 'language must be' INPUT_LANGUAGE=
 expect_failure 'MinGW-w64' INPUT_LANGUAGE=rust INPUT_TARGET=windows-x64
 expect_failure 'install-cargo-zigbuild must' INPUT_LANGUAGE=rust
 expect_failure 'cargo-zigbuild-version must' INPUT_LANGUAGE=rust INPUT_INSTALL_CARGO_ZIGBUILD=true 'INPUT_CARGO_ZIGBUILD_VERSION=0.25.1,other'
-expect_failure 'Installed cargo-zigbuild differs' INPUT_LANGUAGE=rust INPUT_INSTALL_CARGO_ZIGBUILD=true INPUT_CARGO_ZIGBUILD_VERSION=0.24.0
+expect_failure 'No checksum' INPUT_LANGUAGE=rust INPUT_INSTALL_CARGO_ZIGBUILD=true INPUT_CARGO_ZIGBUILD_VERSION=99.0.0
 expect_failure 'Invalid cargo-zigbuild version' INPUT_LANGUAGE=rust INPUT_INSTALL_CARGO_ZIGBUILD=false $'MOCK_CARGO_VERSION=0.25.1\nCC=bad'
 
 expect_failure 'Unsupported target' "INPUT_TARGET=\$(touch '$work_dir/injected')"
@@ -157,7 +157,6 @@ expect_failure 'zig-version must be an exact release' INPUT_INSTALL_ZIG=true $'I
 expect_failure 'requires a Linux x64 runner' RUNNER_ARCH=ARM64
 expect_failure 'no Zig executable was found on PATH' PATH="$work_dir"
 expect_failure 'invalid version' $'MOCK_ZIG_VERSION=0.16.0\nCC=bad'
-expect_failure 'differs from zig-version' INPUT_INSTALL_ZIG=true INPUT_ZIG_VERSION=0.15.2 "INSTALLED_ZIG_PATH=$tool_dir/zig"
 
 [[ -z $(ls -A -- "$caller_dir") ]]
 printf 'Unit tests passed.\n'

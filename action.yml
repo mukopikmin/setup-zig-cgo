@@ -65,32 +65,6 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Validate inputs
-      shell: bash
-      env:
-        INPUT_LANGUAGE: ${{ inputs.language }}
-        INPUT_TARGET: ${{ inputs.target }}
-        INPUT_INSTALL_CARGO_ZIGBUILD: ${{ inputs.install-cargo-zigbuild }}
-        INPUT_CARGO_ZIGBUILD_VERSION: ${{ inputs.cargo-zigbuild-version }}
-        INPUT_ZIG_VERSION: ${{ inputs.zig-version }}
-        INPUT_INSTALL_ZIG: ${{ inputs.install-zig }}
-        INPUT_SET_ENV: ${{ inputs.set-env }}
-      run: bash "$GITHUB_ACTION_PATH/scripts/setup.sh" validate
-
-    - name: Install Zig
-      id: zig
-      if: inputs.install-zig == 'true'
-      uses: vercel-labs/setup-zig@83c1594f26b86da8a9a8ddd9b5ee5f3af0f96943 # v1.0.2
-      with:
-        version: ${{ inputs.zig-version }}
-
-    - name: Install cargo-zigbuild
-      if: inputs.language == 'rust' && inputs.install-cargo-zigbuild == 'true'
-      uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
-      with:
-        tool: cargo-zigbuild@${{ inputs.cargo-zigbuild-version }}
-        fallback: none
-
     - name: Configure cross-compilers
       id: setup
       shell: bash
@@ -102,5 +76,4 @@ runs:
         INPUT_ZIG_VERSION: ${{ inputs.zig-version }}
         INPUT_INSTALL_ZIG: ${{ inputs.install-zig }}
         INPUT_SET_ENV: ${{ inputs.set-env }}
-        INSTALLED_ZIG_PATH: ${{ steps.zig.outputs.zig-path }}
       run: bash "$GITHUB_ACTION_PATH/scripts/setup.sh"

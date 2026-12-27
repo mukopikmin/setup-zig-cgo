@@ -19,10 +19,8 @@ check_sha256() {
   [[ ${actual%% *} == "$2" ]] || fail "SHA-256 mismatch for ${1##*/}."
 }
 
-# This key is pinned independently of the Zig release index and archive.
 verify_zig() {
-  local file=$1 verifier=$2 comment
-  local key=RWSGOq2NVecA2UPNdBUZykf1CCb147pkmdtYxgb3Ti+JO/wCYvhbAb/U
+  local file=$1 verifier=$2 key=$3 comment
   comment=$("$verifier" -VHQ -P "$key" -m "$file" -x "$file.minisig") ||
     fail "Invalid Minisign signature for ${file##*/}."
   # A valid signature alone would also accept another signed Zig release.
@@ -66,7 +64,8 @@ install_zig_release() {
   download "$url.minisig" "$downloads/$name.minisig" $((16 * 1024))
   [[ $(stat -c %s "$downloads/$name") == "$size" ]] || fail "Size mismatch for $name."
   check_sha256 "$downloads/$name" "$sha"
-  verify_zig "$downloads/$name" "$verifier"
+  # Pin the key independently of the Zig release index and archive.
+  verify_zig "$downloads/$name" "$verifier" 'RWSGOq2NVecA2UPNdBUZykf1CCb147pkmdtYxgb3Ti+JO/wCYvhbAb/U'
   mkdir "$wrapper_dir/zig"
   tar -xf "$downloads/$name" -C "$wrapper_dir/zig" --strip-components=1
   mv -t "$download_cache" -- "$index" "$downloads/$bundle" "$downloads/$name" "$downloads/$name.minisig"

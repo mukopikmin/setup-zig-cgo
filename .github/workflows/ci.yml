@@ -54,11 +54,16 @@ jobs:
           bash tests/unit/install-test.sh
           bash tests/unit/release-test.sh
       - name: Install Zig for PATH-only tests
+        id: install
         uses: ./
         with:
           language: c
           target: linux-x64
           set-env: 'false'
+      - name: Test release signatures with the verified Minisign binary
+        env:
+          CC_WRAPPER: ${{ steps.install.outputs.cc }}
+        run: bash tests/unit/minisign-test.sh "${CC_WRAPPER%/*}/minisign"
       - name: Configure Windows without exporting
         id: windows
         uses: ./

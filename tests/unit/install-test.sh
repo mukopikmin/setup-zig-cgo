@@ -58,7 +58,12 @@ old='cargo-zigbuild-v0.21.4.x86_64-unknown-linux-musl.tar.gz'
 tar czf "$old" cargo-zigbuild
 printf '0.25.1 %s xz\n0.21.4 %s gz\n' "$(hash "$cargo")" "$(hash "$old")" >checksums/cargo-zigbuild.sha256
 
-bash scripts/setup.sh
+cache="$RUNNER_TEMP/setup-zig-cross-downloads"
+(
+  umask 022
+  bash scripts/setup.sh
+)
+[[ $(stat -c '%u:%a' "$cache") == "$EUID:700" ]]
 [[ $(wc -l <requests) == 5 && ! -s $GITHUB_ENV ]]
 mapfile -t dirs <"$GITHUB_PATH"
 [[ $("${dirs[0]}/zig" version) == 0.16.0 ]]
@@ -79,10 +84,31 @@ expect_failure() {
   grep -F "$message" error
   [[ ! -s $GITHUB_PATH && ! -s $GITHUB_OUTPUT && ! -s $GITHUB_ENV ]]
 }
+chmod 755 "$cache"
+expect_failure 'owned by the runner user with mode 0700'
+[[ $(stat -c %a "$cache") == 755 ]]
+chmod 700 "$cache"
+# Simulate a foreign owner without requiring elevated privileges.
+cat >bin/stat <<'MOCK'
+#!/bin/bash
+if [[ $2 == '%u:%a' ]]; then
+  echo "$((EUID + 1)):700"
+else
+  exec /usr/bin/stat "$@"
+fi
+MOCK
+chmod +x bin/stat
+expect_failure 'owned by the runner user with mode 0700'
+unlink bin/stat
+mv "$cache" "$cache.saved"
+ln -s "$cache.saved" "$cache"
+expect_failure 'must not be a symbolic link'
+unlink "$cache"
+mv "$cache.saved" "$cache"
+[[ $(wc -l <requests) == 6 ]]
 expect_failure 'differs from zig-version' MOCK_VERSION=0.16.1
 expect_failure 'Installed cargo-zigbuild differs' MOCK_CARGO_VERSION=0.25.0
 expect_failure 'Missing or invalid' INPUT_ZIG_VERSION=0.99.0
-cache="$RUNNER_TEMP/setup-zig-cross-downloads"
 # A clean retry must work after every rejected download.
 reject_and_retry() {
   expect_failure "$1"

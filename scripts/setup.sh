@@ -46,8 +46,13 @@ if [[ $install_zig == true || $install_cargo == true ]]; then
   : "${GITHUB_PATH:?}"
   download_cache="$RUNNER_TEMP/setup-zig-cross-downloads"
   [[ ! -L $download_cache ]] || fail 'Download cache must not be a symbolic link.'
+  if [[ ! -d $download_cache ]]; then
+    mkdir -m 700 -- "$download_cache"
+  fi
+  [[ $(stat -c '%u:%a' -- "$download_cache") == "$EUID:700" ]] ||
+    fail 'Download cache must be owned by the runner user with mode 0700.'
   downloads="$wrapper_dir/downloads"
-  mkdir -p -- "$download_cache" "$downloads"
+  mkdir -- "$downloads"
 fi
 if [[ $install_zig == true ]]; then
   install_zig_release "$INPUT_ZIG_VERSION"

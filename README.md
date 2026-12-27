@@ -1,4 +1,4 @@
-# Setup Zig Cross
+# Setup Zig Cross-Compilation
 
 ## Overview
 
@@ -7,9 +7,10 @@ GitHub-hosted Ubuntu x64 runners. Choose a distribution target once per step.
 The action translates it into toolchain-specific triples and configures the
 compilers for your build.
 
-`vercel-labs/setup-zig` installs Zig and adds it to PATH. Setup Zig Cross uses
-that installer, creates C and C++ wrappers and, for Rust, adds the rustup target
-and installs cargo-zigbuild. Your workflow selects Go or Rust and runs the build.
+`vercel-labs/setup-zig` installs Zig and adds it to PATH. This action
+uses that installer and creates C and C++ wrappers. For Rust, it also adds the
+rustup target and installs cargo-zigbuild. Your workflow selects Go or Rust
+and runs the build.
 
 ## Features
 
@@ -34,15 +35,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: mukopikmin/setup-zig-cross@main
+      - uses: mukopikmin/setup-zig-cross-compilation@v0.2.0
         with:
           language: c
           target: windows-x64
       - run: '"$CC" main.c -o app.exe'
 ```
 
-The examples track `main`. For reproducible builds, pin the action to a
-reviewed commit SHA.
+The examples use `v0.2.0`. For reproducible builds, pin the action to the
+full commit SHA after reviewing it.
 
 ## Supported Languages
 
@@ -113,7 +114,7 @@ After checkout, select Go and build your main package.
 - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
   with:
     go-version: '1.27.3'
-- uses: mukopikmin/setup-zig-cross@main
+- uses: mukopikmin/setup-zig-cross-compilation@v0.2.0
   with:
     language: go
     target: windows-x64
@@ -127,7 +128,7 @@ Select the desired rustup toolchain before setup. The action runs
 `rustup target add` for the active toolchain.
 
 ```yaml
-- uses: mukopikmin/setup-zig-cross@main
+- uses: mukopikmin/setup-zig-cross-compilation@v0.2.0
   id: cross
   with:
     language: rust
@@ -172,7 +173,7 @@ Both wrappers preserve argument boundaries and point to the Zig selected
 during setup. Quote each wrapper path in shell commands.
 
 ```yaml
-- uses: mukopikmin/setup-zig-cross@main
+- uses: mukopikmin/setup-zig-cross-compilation@v0.2.0
   with:
     language: c
     target: linux-arm64
@@ -200,7 +201,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: mukopikmin/setup-zig-cross@main
+      - uses: mukopikmin/setup-zig-cross-compilation@v0.2.0
         with:
           language: c
           target: ${{ matrix.target }}
@@ -215,7 +216,7 @@ after checking out this repository and setting up Go. In your project, replace
 `-C tests/fixtures/go/sqlite` with `-C path/to/your/module`.
 
 ```yaml
-- uses: mukopikmin/setup-zig-cross@main
+- uses: mukopikmin/setup-zig-cross-compilation@v0.2.0
   with:
     language: go
     target: darwin-arm64
@@ -246,7 +247,7 @@ rustup target installation still apply. Earlier job environment settings stay
 in effect, so use this option from the first invocation when mixing languages.
 
 ```yaml
-- uses: mukopikmin/setup-zig-cross@main
+- uses: mukopikmin/setup-zig-cross-compilation@v0.2.0
   id: target
   with:
     language: go
@@ -274,7 +275,7 @@ With both installers disabled, the action uses the versions on PATH. Check
 the outputs if the project requires particular versions.
 
 ```yaml
-- uses: mukopikmin/setup-zig-cross@main
+- uses: mukopikmin/setup-zig-cross-compilation@v0.2.0
   with:
     language: rust
     target: linux-x64

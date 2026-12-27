@@ -1,4 +1,4 @@
-name: Setup Zig Cross
+name: Setup Zig Cross-Compilation
 description: Configure Zig cross-compilation for Go, Rust, C and C++ on Ubuntu x64
 author: mukopikmin
 

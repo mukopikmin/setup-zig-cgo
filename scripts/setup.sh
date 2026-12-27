@@ -2,7 +2,7 @@
 set -euo pipefail
 
 fail() {
-  printf 'setup-zig-cross: %s\n' "$*" >&2
+  printf 'setup-zig-cross-compilation: %s\n' "$*" >&2
   exit 1
 }
 

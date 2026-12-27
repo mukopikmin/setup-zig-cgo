@@ -44,8 +44,10 @@ fi
 wrapper_dir=$(mktemp -d -- "$RUNNER_TEMP/setup-zig-cross.XXXXXXXX")
 if [[ $install_zig == true || $install_cargo == true ]]; then
   : "${GITHUB_PATH:?}"
-  downloads="$RUNNER_TEMP/setup-zig-cross-downloads"
-  mkdir -p -- "$downloads"
+  download_cache="$RUNNER_TEMP/setup-zig-cross-downloads"
+  [[ ! -L $download_cache ]] || fail 'Download cache must not be a symbolic link.'
+  downloads="$wrapper_dir/downloads"
+  mkdir -p -- "$download_cache" "$downloads"
 fi
 if [[ $install_zig == true ]]; then
   install_zig_release "$INPUT_ZIG_VERSION"

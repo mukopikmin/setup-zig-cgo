@@ -323,7 +323,8 @@ requires HTTPS access to GitHub Releases and, for Zig, ziglang.org.
 - [Minisign](checksums/minisign.sha256) and cargo-zigbuild archives must
   match SHA-256 values pinned in this repository before extraction.
 - Downloads stay under `RUNNER_TEMP` for the job. Each invocation verifies
-  the archives again and extracts tools into a fresh directory. To reuse
+  cached files in a private directory before extraction. If verification
+  fails, the next invocation fetches fresh copies. To reuse
   installed binaries directly, use the [PATH options](#using-existing-toolchains).
   You are responsible for verifying tools you provide on PATH.
 

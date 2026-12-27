@@ -24,11 +24,15 @@ digest=$(jq -er --arg tag "v$version" --arg name "$asset" '
   | [.assets[] | select(.name == $name)] | select(length == 1) | .[0].digest
 ' release.json)
 fetch "$url.sha256" checksum
-fetch "$url" "$asset"
-read -r sha _ <checksum
+read -r sha filename <checksum
+if [[ ${filename#\*} != "$asset" ]]; then
+  echo 'Published checksum does not name the expected Linux x64 archive.' >&2
+  exit 1
+fi
 if [[ ! $sha =~ ^[a-f0-9]{64}$ || $digest != "sha256:$sha" || (-n $old && $old != "$sha") ]]; then
   echo 'Release digest, checksum or existing pin disagrees. Review the release.' >&2
   exit 1
 fi
-printf '%s  %s\n' "$sha" "$asset" | sha256sum --check --quiet -
+fetch "$url" "$asset"
+printf '%s  %s\n' "$sha" "$asset" | sha256sum --check --quiet - >&2
 printf '%s %s xz\n' "$version" "$sha"

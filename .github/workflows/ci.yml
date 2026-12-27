@@ -52,6 +52,7 @@ jobs:
         run: |
           bash tests/unit/setup-test.sh
           bash tests/unit/install-test.sh
+          bash tests/unit/release-test.sh
       - name: Install Zig for PATH-only tests
         uses: ./
         with:

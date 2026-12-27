@@ -83,18 +83,35 @@ expect_failure 'differs from zig-version' MOCK_VERSION=0.16.1
 expect_failure 'Installed cargo-zigbuild differs' MOCK_CARGO_VERSION=0.25.0
 expect_failure 'Missing or invalid' INPUT_ZIG_VERSION=0.99.0
 cache="$RUNNER_TEMP/setup-zig-cross-downloads"
+# A clean retry must work after every rejected download.
+reject_and_retry() {
+  expect_failure "$1"
+  bash scripts/setup.sh
+}
+
 echo X >>"$cache/0.25.1-$cargo"
-expect_failure 'SHA-256 mismatch'
+reject_and_retry 'SHA-256 mismatch'
+cmp "$cargo" "$cache/0.25.1-$cargo"
 : >"$cache/$zig.minisig"
-expect_failure 'Invalid Minisign signature'
+reject_and_retry 'Invalid Minisign signature'
 printf 'file:other\thashed\n' >"$cache/$zig.minisig"
-expect_failure 'Unexpected signed file'
+reject_and_retry 'Unexpected signed file'
 printf 'file:%s\tfile:other\thashed\n' "$zig" >"$cache/$zig.minisig"
-expect_failure 'Unexpected signed file'
+reject_and_retry 'Unexpected signed file'
 printf X | dd of="$cache/$zig" conv=notrunc status=none
-expect_failure 'SHA-256 mismatch'
+reject_and_retry 'SHA-256 mismatch'
+truncate -s 16 "$cache/$zig"
+reject_and_retry 'Size mismatch'
 echo X >>"$cache/$zig"
-expect_failure 'Size mismatch'
+reject_and_retry 'Size limit exceeded'
+truncate -s 16385 "$cache/$zig.minisig"
+reject_and_retry 'Size limit exceeded'
 echo X >>"$cache/$mini"
-expect_failure 'SHA-256 mismatch'
+reject_and_retry 'SHA-256 mismatch'
+jq '."0.16.0".version = "0.15.2"' index.json >"$cache/zig-index.json"
+reject_and_retry 'Invalid Zig release index'
+jq '."0.16.0"."x86_64-linux".tarball |= sub("ziglang.org"; "example.org")' index.json >"$cache/zig-index.json"
+reject_and_retry 'Missing or invalid'
+jq '."0.16.0"."x86_64-linux".size = "0"' index.json >"$cache/zig-index.json"
+reject_and_retry 'Missing or invalid'
 echo "Installer tests passed."

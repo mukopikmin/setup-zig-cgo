@@ -5,16 +5,10 @@ author: mukopikmin
 inputs:
   language:
     description: Toolchain to configure (go, rust or c for C and C++)
-    required: false
+    required: true
   target:
     description: Distribution target such as linux-arm64 or windows-x64
-    required: false
-  goos:
-    description: Legacy Go operating system, used together with goarch
-    required: false
-  goarch:
-    description: Legacy Go architecture, used together with goos
-    required: false
+    required: true
   zig-version:
     description: Exact Zig release to install
     required: false
@@ -78,8 +72,6 @@ runs:
         INPUT_TARGET: ${{ inputs.target }}
         INPUT_INSTALL_CARGO_ZIGBUILD: ${{ inputs.install-cargo-zigbuild }}
         INPUT_CARGO_ZIGBUILD_VERSION: ${{ inputs.cargo-zigbuild-version }}
-        INPUT_GOOS: ${{ inputs.goos }}
-        INPUT_GOARCH: ${{ inputs.goarch }}
         INPUT_ZIG_VERSION: ${{ inputs.zig-version }}
         INPUT_INSTALL_ZIG: ${{ inputs.install-zig }}
         INPUT_SET_ENV: ${{ inputs.set-env }}
@@ -107,8 +99,6 @@ runs:
         INPUT_TARGET: ${{ inputs.target }}
         INPUT_INSTALL_CARGO_ZIGBUILD: ${{ inputs.install-cargo-zigbuild }}
         INPUT_CARGO_ZIGBUILD_VERSION: ${{ inputs.cargo-zigbuild-version }}
-        INPUT_GOOS: ${{ inputs.goos }}
-        INPUT_GOARCH: ${{ inputs.goarch }}
         INPUT_ZIG_VERSION: ${{ inputs.zig-version }}
         INPUT_INSTALL_ZIG: ${{ inputs.install-zig }}
         INPUT_SET_ENV: ${{ inputs.set-env }}

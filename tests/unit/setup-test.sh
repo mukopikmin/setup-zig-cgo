@@ -29,7 +29,7 @@ chmod +x "$tool_dir/zig-shim"
 ln -s zig-shim "$tool_dir/zig"
 export PATH="../zig toolchain:$PATH"
 
-export INPUT_LANGUAGE=go INPUT_TARGET='' INPUT_GOOS='' INPUT_GOARCH=
+export INPUT_LANGUAGE=go INPUT_TARGET=''
 export INPUT_INSTALL_CARGO_ZIGBUILD=ignored INPUT_CARGO_ZIGBUILD_VERSION=ignored
 export INPUT_INSTALL_ZIG=false INPUT_SET_ENV=false
 export INPUT_ZIG_VERSION=unused INSTALLED_ZIG_PATH="$work_dir/missing"
@@ -78,9 +78,6 @@ while read -r name platform triple rust; do
   cmp "$ZIG_ARGS" <(printf '%s\0' cc -target "$triple" "${args[@]}")
   "$cxx" "${args[@]}"
   cmp "$ZIG_ARGS" <(printf '%s\0' c++ -target "$triple" "${args[@]}")
-  : >"$GITHUB_OUTPUT"
-  INPUT_LANGUAGE='' INPUT_TARGET='' INPUT_GOOS=${platform%/*} INPUT_GOARCH=${platform#*/} bash "$setup"
-  [[ $(output target) == "$name" && $(output zig-target) == "$triple" ]]
   if [[ $rust != - ]]; then
     : >"$GITHUB_OUTPUT"
     INPUT_LANGUAGE=rust INPUT_INSTALL_CARGO_ZIGBUILD=false bash "$setup"
@@ -145,8 +142,6 @@ cmp "$GITHUB_ENV" "$work_dir/before-c"
 expect_failure 'Supported targets: linux-x64, linux-arm64, windows-x64, darwin-x64, darwin-arm64.' INPUT_TARGET=windows-arm64
 expect_failure 'language must be' INPUT_LANGUAGE=python
 expect_failure 'language must be' INPUT_LANGUAGE=
-expect_failure 'legacy' INPUT_GOOS=linux INPUT_GOARCH=amd64
-expect_failure 'legacy' INPUT_LANGUAGE='' INPUT_TARGET='' INPUT_GOOS=linux
 expect_failure 'MinGW-w64' INPUT_LANGUAGE=rust INPUT_TARGET=windows-x64
 expect_failure 'install-cargo-zigbuild must' INPUT_LANGUAGE=rust
 expect_failure 'cargo-zigbuild-version must' INPUT_LANGUAGE=rust INPUT_INSTALL_CARGO_ZIGBUILD=true 'INPUT_CARGO_ZIGBUILD_VERSION=0.25.1,other'

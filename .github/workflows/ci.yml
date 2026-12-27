@@ -58,8 +58,8 @@ jobs:
         id: windows
         uses: ./
         with:
-          goos: windows
-          goarch: amd64
+          language: go
+          target: windows-x64
           install-zig: 'false'
           set-env: 'false'
       - name: Configure macOS without exporting

@@ -34,16 +34,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: mukopikmin/setup-zig-cgo@main
+      - uses: mukopikmin/setup-zig-cross@main
         with:
           language: c
           target: windows-x64
       - run: '"$CC" main.c -o app.exe'
 ```
 
-The examples use the current repository name and its development branch.
-For reproducible builds, replace `main` with a reviewed commit SHA containing
-Setup Zig Cross. The original `v0.1.0` tag provides the Go-only interface.
+The examples track `main`. For reproducible builds, pin the action to a
+reviewed commit SHA.
 
 ## Supported Languages
 
@@ -90,9 +89,6 @@ Run **Native smoke tests** manually for Windows and macOS execution checks.
 
 Use lowercase `'true'` or `'false'` and exact `major.minor.patch` versions.
 Versions apply to automatic installations. Rust options apply only in Rust mode.
-For backward compatibility, specifying just `goos` and `goarch` in place of
-`language` and `target` selects Go mode. For example, `goos: windows` with
-`goarch: amd64` maps to `language: go` with `target: windows-x64`.
 
 ## Outputs
 
@@ -117,7 +113,7 @@ After checkout, select Go and build your main package.
 - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
   with:
     go-version: '1.27.3'
-- uses: mukopikmin/setup-zig-cgo@main
+- uses: mukopikmin/setup-zig-cross@main
   with:
     language: go
     target: windows-x64
@@ -131,7 +127,7 @@ Select the desired rustup toolchain before setup. The action runs
 `rustup target add` for the active toolchain.
 
 ```yaml
-- uses: mukopikmin/setup-zig-cgo@main
+- uses: mukopikmin/setup-zig-cross@main
   id: cross
   with:
     language: rust
@@ -176,7 +172,7 @@ Both wrappers preserve argument boundaries and point to the Zig selected
 during setup. Quote each wrapper path in shell commands.
 
 ```yaml
-- uses: mukopikmin/setup-zig-cgo@main
+- uses: mukopikmin/setup-zig-cross@main
   with:
     language: c
     target: linux-arm64
@@ -204,7 +200,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: mukopikmin/setup-zig-cgo@main
+      - uses: mukopikmin/setup-zig-cross@main
         with:
           language: c
           target: ${{ matrix.target }}
@@ -219,7 +215,7 @@ after checking out this repository and setting up Go. In your project, replace
 `-C tests/fixtures/go/sqlite` with `-C path/to/your/module`.
 
 ```yaml
-- uses: mukopikmin/setup-zig-cgo@main
+- uses: mukopikmin/setup-zig-cross@main
   with:
     language: go
     target: darwin-arm64
@@ -250,7 +246,7 @@ rustup target installation still apply. Earlier job environment settings stay
 in effect, so use this option from the first invocation when mixing languages.
 
 ```yaml
-- uses: mukopikmin/setup-zig-cgo@main
+- uses: mukopikmin/setup-zig-cross@main
   id: target
   with:
     language: go
@@ -278,7 +274,7 @@ With both installers disabled, the action uses the versions on PATH. Check
 the outputs if the project requires particular versions.
 
 ```yaml
-- uses: mukopikmin/setup-zig-cgo@main
+- uses: mukopikmin/setup-zig-cross@main
   with:
     language: rust
     target: linux-x64

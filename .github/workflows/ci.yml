@@ -21,7 +21,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: tests/fixtures/basic/go.mod
+          go-version-file: tests/fixtures/go/basic/go.mod
           cache: false
       - name: Install actionlint and shfmt
         run: |
@@ -32,7 +32,7 @@ jobs:
       - name: Lint workflows and scripts
         run: |
           actionlint
-          shellcheck scripts/*.sh tests/*.sh tests/unit/*.sh
+          shellcheck -x scripts/setup.sh tests/integration/*.sh tests/unit/*.sh
           shfmt -i 2 -ci -d scripts tests
 
   unit:
@@ -58,16 +58,16 @@ jobs:
         id: windows
         uses: ./
         with:
-          goos: windows
-          goarch: amd64
+          language: go
+          target: windows-x64
           install-zig: 'false'
           set-env: 'false'
       - name: Configure macOS without exporting
         id: macos
         uses: ./
         with:
-          goos: darwin
-          goarch: arm64
+          language: go
+          target: darwin-arm64
           install-zig: 'false'
           set-env: 'false'
       - name: Check outputs and host environment
@@ -91,38 +91,13 @@ jobs:
           [[ -x $WINDOWS_CC && -x $WINDOWS_CXX && -x $MACOS_CC && -x $MACOS_CXX ]]
 
   integration:
-    name: Zig ${{ matrix.zig }} · ${{ matrix.target.goos }}/${{ matrix.target.goarch }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    name: Zig ${{ matrix.zig }} · ${{ matrix.target }}
     strategy:
       fail-fast: false
       matrix:
         zig: ['0.15.2', '0.16.0']
-        target:
-          - { goos: linux, goarch: amd64 }
-          - { goos: linux, goarch: arm64 }
-          - { goos: windows, goarch: amd64 }
-          - { goos: darwin, goarch: amd64 }
-          - { goos: darwin, goarch: arm64 }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: tests/fixtures/basic/go.mod
-          cache: false
-      - uses: ./
-        id: zig-cgo
-        with:
-          zig-version: ${{ matrix.zig }}
-          goos: ${{ matrix.target.goos }}
-          goarch: ${{ matrix.target.goarch }}
-      - name: Build and verify CGO fixtures
-        env:
-          EXPECTED_VERSION: ${{ matrix.zig }}
-          ACTUAL_VERSION: ${{ steps.zig-cgo.outputs.zig-version }}
-          CXX_WRAPPER: ${{ steps.zig-cgo.outputs.cxx }}
-        run: |
-          [[ $ACTUAL_VERSION == "$EXPECTED_VERSION" ]]
-          bash tests/integration.sh "$RUNNER_TEMP/cgo-fixtures"
+        target: [linux-x64, linux-arm64, windows-x64, darwin-x64, darwin-arm64]
+    uses: ./.github/workflows/build.yml
+    with:
+      target: ${{ matrix.target }}
+      zig: ${{ matrix.zig }}

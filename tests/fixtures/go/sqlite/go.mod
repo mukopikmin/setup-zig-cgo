@@ -1,4 +1,4 @@
-module example.com/setup-zig-cgo/sqlite
+module example.com/setup-zig-cross/sqlite
 
 go 1.27.3
 

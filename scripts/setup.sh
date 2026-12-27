@@ -2,26 +2,18 @@
 set -euo pipefail
 
 fail() {
-  printf 'setup-zig-cgo: %s\n' "$*" >&2
+  printf 'setup-zig-cross: %s\n' "$*" >&2
   exit 1
 }
 
-goos=${INPUT_GOOS:-}
-goarch=${INPUT_GOARCH:-}
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=scripts/targets.sh
+source "$script_dir/targets.sh"
+# shellcheck source=scripts/rust.sh
+source "$script_dir/rust.sh"
+resolve_target
 install_zig=${INPUT_INSTALL_ZIG:-}
 set_env=${INPUT_SET_ENV:-}
-
-case "$goos/$goarch" in
-  linux/amd64) zig_target=x86_64-linux-musl ;;
-  linux/arm64) zig_target=aarch64-linux-musl ;;
-  windows/amd64) zig_target=x86_64-windows-gnu ;;
-  darwin/amd64) zig_target=x86_64-macos ;;
-  darwin/arm64) zig_target=aarch64-macos ;;
-  *)
-    printf -v target '%q/%q' "$goos" "$goarch"
-    fail "Unsupported target $target. Supported targets: linux/amd64, linux/arm64, windows/amd64, darwin/amd64, darwin/arm64."
-    ;;
-esac
 
 [[ ${RUNNER_OS:-} == Linux && ${RUNNER_ARCH:-} == X64 ]] ||
   fail 'This action requires a Linux x64 runner. Use a GitHub-hosted Ubuntu x64 runner.'
@@ -32,6 +24,10 @@ esac
 release_pattern='^[0-9]+\.[0-9]+\.[0-9]+$'
 if [[ $install_zig == true && ! ${INPUT_ZIG_VERSION:-} =~ $release_pattern ]]; then
   fail 'zig-version must be an exact release, such as 0.15.2.'
+fi
+
+if [[ $language == rust ]]; then
+  validate_rust
 fi
 
 # Validate before invoking the installer.
@@ -50,6 +46,7 @@ fi
 if [[ $zig_path != /* ]]; then
   zig_path=$PWD/$zig_path
 fi
+[[ $zig_path != *$'\n'* && $zig_path != *$'\r'* ]] || fail 'Zig path must fit on one line.'
 zig_version=$("$zig_path" version) || fail 'Could not run zig version.'
 [[ $zig_version =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]+)?$ ]] ||
   fail 'The Zig executable returned an invalid version.'
@@ -78,13 +75,11 @@ go_compiler_path() {
   esac
 }
 
-wrapper_dir=$(mktemp -d -- "$RUNNER_TEMP/setup-zig-cgo.XXXXXXXX")
+wrapper_dir=$(mktemp -d -- "$RUNNER_TEMP/setup-zig-cross.XXXXXXXX")
 cc=$wrapper_dir/cc
 cxx=$wrapper_dir/cxx
 if [[ $set_env == true ]]; then
   : "${GITHUB_ENV:?}"
-  env_cc=$(go_compiler_path "$cc")
-  env_cxx=$(go_compiler_path "$cxx")
 fi
 
 # Keep using this Zig executable if a later step changes PATH.
@@ -94,9 +89,22 @@ printf '#!/bin/bash\nexec %q cc -target %s "$@"\n' "$zig_path" "$zig_target" >"$
 printf '#!/bin/bash\nexec %q c++ -target %s "$@"\n' "$zig_path" "$zig_target" >"$cxx"
 chmod +x -- "$cc" "$cxx"
 
-printf '%s\n' "cc=$cc" "cxx=$cxx" "zig-target=$zig_target" "zig-version=$zig_version" \
-  "goos=$goos" "goarch=$goarch" 'cgo-enabled=1' >>"$GITHUB_OUTPUT"
+case "$language" in
+  go)
+    if [[ $set_env == true ]]; then
+      env_cc=$(go_compiler_path "$cc")
+      env_cxx=$(go_compiler_path "$cxx")
+      printf '%s\n' "GOOS=$goos" "GOARCH=$goarch" 'CGO_ENABLED=1' "CC=$env_cc" "CXX=$env_cxx" >>"$GITHUB_ENV"
+    fi
+    printf '%s\n' "goos=$goos" "goarch=$goarch" 'cgo-enabled=1' >>"$GITHUB_OUTPUT"
+    ;;
+  c)
+    if [[ $set_env == true ]]; then
+      printf '%s\n' "CC=$cc" "CXX=$cxx" >>"$GITHUB_ENV"
+    fi
+    ;;
+  rust) setup_rust ;;
+esac
 
-if [[ $set_env == true ]]; then
-  printf '%s\n' "GOOS=$goos" "GOARCH=$goarch" 'CGO_ENABLED=1' "CC=$env_cc" "CXX=$env_cxx" >>"$GITHUB_ENV"
-fi
+printf '%s\n' "target=$target" "zig-target=$zig_target" "zig-version=$zig_version" \
+  "cc=$cc" "cxx=$cxx" >>"$GITHUB_OUTPUT"
